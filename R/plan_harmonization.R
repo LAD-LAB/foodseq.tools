@@ -123,7 +123,7 @@ compare_asvs <- function(..., source_names = NULL, tax_rank_cols = NULL,
   label_col       <- taxon_set_col   # backward-compat alias
 
   if (is.null(tax_rank_cols)) {
-    exclude       <- c(taxon_set_col, common_name_col, "glom_name")
+    exclude       <- c(taxon_set_col, common_name_col, "common_name_broad", "glom_name")
     tax_rank_cols <- setdiff(all_tax_cols, exclude)
   }
 

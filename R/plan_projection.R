@@ -70,7 +70,7 @@
 # NOT taxonomy -- used to infer tax_rank_cols from whatever's left over when
 # the caller doesn't specify them explicitly.
 .ledger_fixed_cols <- c("asv", "asv_status", "merged_with", "merged_into",
-                        "decision_type", "scenario", "common_name", "taxa",
+                        "decision_type", "scenario", "common_name", "common_name_broad", "taxa",
                         "lowest_rank", "lowest_rank_value", "batch_source",
                         "total_reads", "rationale")
 
@@ -102,7 +102,7 @@
   # Extra, non-rank columns worth carrying into $ps_projected's tax_table if
   # present and not all-blank -- mirrors what a live reference object's own
   # tax_table would have had.
-  extra_cols <- intersect(c("common_name", "taxa"), colnames(final_rows))
+  extra_cols <- intersect(c("common_name", "common_name_broad", "taxa"), colnames(final_rows))
   extra_cols <- extra_cols[vapply(extra_cols, function(cn)
     any(!is.na(final_rows[[cn]]) & nzchar(final_rows[[cn]])), logical(1))]
 

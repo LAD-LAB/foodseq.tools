@@ -9,15 +9,18 @@ assign_common_names(
   common_names_csv,
   report_conflicts = TRUE,
   report_all_conflicts = TRUE,
-  concatenate_conflicts = TRUE
+  concatenate_conflicts = TRUE,
+  match_by = "sequence"
 )
 }
 \arguments{
 \item{physeq}{A phyloseq object}
 
-\item{common_names_csv}{Path to a CSV with columns: \code{asv}, \code{conventional_name},
-\code{taxon}. Optional columns: \code{genus}, \code{genus_conventional_name} (for
-genus-level conflict resolution).}
+\item{common_names_csv}{Path to a common names CSV. It needs \code{asv}, \code{taxon}
+and the display name: \code{common_name} (current files) or \code{conventional_name}
+(older files). If it has \code{common_name_broad}, that column is added to the
+tax_table too. Optional, for genus-level conflict resolution: \code{genus} with
+\code{genus_common_name} (or \code{genus_conventional_name} in older files).}
 
 \item{report_conflicts}{If TRUE, print a summary of multi-match conflicts}
 
@@ -26,11 +29,16 @@ report unresolved ones}
 
 \item{concatenate_conflicts}{If TRUE, concatenate unresolved conventional
 names using smart merge; if FALSE, use the first match}
+
+\item{match_by}{How ASVs are matched to the CSV: \code{"sequence"} (default),
+\code{"taxonomy"} (the assigned taxon against the \code{taxon} column), or
+\code{"sequence_then_taxonomy"} (taxonomy only for ASVs still unnamed after
+sequence matching)}
 }
 \value{
-The phyloseq object with \code{common_name} and \code{taxa} columns added to
-its tax_table. Multi-match conflict details are stored as an attribute
-\code{"common_name_conflicts"}.
+The phyloseq object with \code{common_name} and \code{taxa} columns (and
+\code{common_name_broad} for current files) added to its tax_table. Multi-match
+conflict details are stored as an attribute \code{"common_name_conflicts"}.
 }
 \description{
 Matches ASV sequences in a phyloseq's tax_table to a
