@@ -10,17 +10,23 @@
 #'   name.
 #'
 #' @param physeq A phyloseq object
-#' @param common_names_csv Path to a CSV with columns: `asv`, `conventional_name`,
-#'   `taxon`. Optional columns: `genus`, `genus_conventional_name` (for
-#'   genus-level conflict resolution).
+#' @param common_names_csv Path to a common names CSV. It needs `asv`, `taxon`
+#'   and the display name: `common_name` (current files) or `conventional_name`
+#'   (older files). If it has `common_name_broad`, that column is added to the
+#'   tax_table too. Optional, for genus-level conflict resolution: `genus` with
+#'   `genus_common_name` (or `genus_conventional_name` in older files).
 #' @param report_conflicts If TRUE, print a summary of multi-match conflicts
 #' @param report_all_conflicts If TRUE, report all conflicts; if FALSE, only
 #'   report unresolved ones
 #' @param concatenate_conflicts If TRUE, concatenate unresolved conventional
 #'   names using smart merge; if FALSE, use the first match
-#' @return The phyloseq object with `common_name` and `taxa` columns added to
-#'   its tax_table. Multi-match conflict details are stored as an attribute
-#'   `"common_name_conflicts"`.
+#' @param match_by How ASVs are matched to the CSV: `"sequence"` (default),
+#'   `"taxonomy"` (the assigned taxon against the `taxon` column), or
+#'   `"sequence_then_taxonomy"` (taxonomy only for ASVs still unnamed after
+#'   sequence matching)
+#' @return The phyloseq object with `common_name` and `taxa` columns (and
+#'   `common_name_broad` for current files) added to its tax_table. Multi-match
+#'   conflict details are stored as an attribute `"common_name_conflicts"`.
 #' @export
 assign_common_names <- function(physeq, common_names_csv,
                                 report_conflicts = TRUE,
@@ -34,11 +40,28 @@ assign_common_names <- function(physeq, common_names_csv,
   # Read the common names CSV
   common_names <- utils::read.csv(common_names_csv, stringsAsFactors = FALSE)
 
-  # Reinforce blank handling to NA values
-  blank <- is.na(common_names$conventional_name) |
-    !nzchar(trimws(common_names$conventional_name))
-  common_names$conventional_name[blank] <- NA_character_
-  
+  # Two layouts are accepted. Older files: `conventional_name` and
+  # `genus_conventional_name`. Current files: `common_name`, `common_name_broad`
+  # and `genus_common_name`. Older files also have a `common_name` column that is
+  # not the display name, so `conventional_name` is checked first. Below, the
+  # display name is `conventional_name` whichever layout was read.
+  if (!"conventional_name" %in% colnames(common_names)) {
+    if (!"common_name" %in% colnames(common_names)) {
+      stop("common_names_csv needs a `common_name` or `conventional_name` column")
+    }
+    common_names$conventional_name <- common_names$common_name
+    if ("genus_common_name" %in% colnames(common_names)) {
+      common_names$genus_conventional_name <- common_names$genus_common_name
+    }
+  }
+  has_broad <- "common_name_broad" %in% colnames(common_names)
+
+  # Blank names become NA
+  for (column in intersect(c("conventional_name", "common_name_broad"), colnames(common_names))) {
+    blank <- is.na(common_names[[column]]) | !nzchar(trimws(common_names[[column]]))
+    common_names[[column]][blank] <- NA_character_
+  }
+
   # Build genus lookup from ALL rows in CSV (only non-NA values)
   genus_key <- NULL
   if (match_by != "taxonomy" &&
@@ -84,6 +107,9 @@ assign_common_names <- function(physeq, common_names_csv,
   # ends up attached right after taxa in the output tax table)
   tax_tab$taxa <- NA_character_
   tax_tab$common_name <- NA_character_
+  # Added only when the CSV has broad names; a column left from an earlier run is dropped
+  tax_tab$common_name_broad <- NULL
+  if (has_broad) tax_tab$common_name_broad <- NA_character_
 
   # Store all conflicts for reporting
   all_conflicts <- list()
@@ -299,6 +325,22 @@ assign_common_names <- function(physeq, common_names_csv,
     format_with_and(cores, final_suffix)
   }
 
+  # Broad name for an ASV that matches several CSV rows
+  resolve_broad <- function(rows, assigned) {
+    broad <- as.character(common_names$common_name_broad[rows])
+    # where the rows have no separate broad names, follow the assigned name
+    if (identical(broad, as.character(common_names$conventional_name[rows]))) return(assigned)
+    filled <- unique(broad[!is.na(broad) & broad != ""])
+    if (length(filled) == 0) return(broad[1])
+    if (length(filled) == 1) return(filled)
+    # the row whose species include those of every other row
+    species <- strsplit(common_names$taxon[rows], "; ")
+    for (j in seq_along(species)) {
+      if (all(unlist(species) %in% species[[j]])) return(broad[j])
+    }
+    if (concatenate_conflicts) smart_merge_names(filled) else broad[1]
+  }
+
   # --- Main matching loop ---
 
   sequence_matched <- rep(FALSE, nrow(tax_tab))
@@ -317,6 +359,7 @@ assign_common_names <- function(physeq, common_names_csv,
     } else if (sum(matches) == 1) {
       tax_tab$common_name[i] <- common_names$conventional_name[matches]
       tax_tab$taxa[i] <- common_names$taxon[matches]
+      if (has_broad) tax_tab$common_name_broad[i] <- common_names$common_name_broad[matches]
     } else {
       matched_indices <- which(matches)
       matched_taxa <- common_names$taxon[matched_indices]
@@ -410,6 +453,10 @@ assign_common_names <- function(physeq, common_names_csv,
         }
       }
 
+      if (has_broad) {
+        tax_tab$common_name_broad[i] <- resolve_broad(matched_indices, tax_tab$common_name[i])
+      }
+
       all_conflicts[[length(all_conflicts) + 1]] <- data.frame(
         asv_index = i,
         asv_seq = substr(query_seq, 1, 50),
@@ -474,6 +521,11 @@ assign_common_names <- function(physeq, common_names_csv,
       }
       query_taxa[i] <- label
       tax_tab$taxa[i] <- query_taxa[i]
+      if (has_broad) {
+        broad <- unique(common_names$common_name_broad[matched_indices])
+        broad <- broad[!is.na(broad)]
+        tax_tab$common_name_broad[i] <- if (length(broad) == 1L) broad else NA_character_
+      }
       if (length(unique_names) == 1L) {
         tax_tab$common_name[i] <- unique_names
       } else if (length(unique_names) > 1L) {
@@ -547,6 +599,23 @@ assign_common_names <- function(physeq, common_names_csv,
           skipped_ambiguous
         ))
       }
+    }
+  }
+
+  # Broad names are passed on to unmatched ASVs of the same species in the same way
+  if (match_by != "taxonomy" && has_broad && sum(tolower(colnames(tax_tab)) == "species") == 1) {
+    lower <- tolower(colnames(tax_tab))
+    group_cols <- colnames(tax_tab)[lower %in% c("species", "subspecies", "varietas", "forma")]
+    key <- apply(tax_tab[, group_cols, drop = FALSE], 1, function(row) {
+      row[is.na(row) | !nzchar(row)] <- "<NA>"
+      paste(row, collapse = "|")
+    })
+    species <- tax_tab[[which(lower == "species")]]
+    has_species <- !is.na(species) & nzchar(species)
+    donor <- has_species & !is.na(tax_tab$common_name_broad)
+    for (i in which(has_species & is.na(tax_tab$common_name_broad))) {
+      found <- tax_tab$common_name_broad[donor & key == key[i]]
+      if (length(unique(found)) == 1) tax_tab$common_name_broad[i] <- found[1]
     }
   }
 
