@@ -441,7 +441,7 @@ apply_harmonization <- function(ps, decisions, tax_rank_cols = NULL,
   common_name_col <- if ("common_name" %in% all_tax_cols) "common_name" else NULL
 
   if (is.null(tax_rank_cols)) {
-    exclude       <- c(taxon_set_col, common_name_col, "glom_name")
+    exclude       <- c(taxon_set_col, common_name_col, "common_name_broad", "glom_name")
     tax_rank_cols <- setdiff(all_tax_cols, exclude)
   }
 
@@ -484,6 +484,8 @@ apply_harmonization <- function(ps, decisions, tax_rank_cols = NULL,
       taxtab[to_rename, tax_rank_cols]  <- taxtab[keep_asv, tax_rank_cols]
       if (!is.null(common_name_col) && common_name_col %in% colnames(taxtab))
         taxtab[to_rename, common_name_col] <- taxtab[keep_asv, common_name_col]
+      if ("common_name_broad" %in% colnames(taxtab))
+        taxtab[to_rename, "common_name_broad"] <- taxtab[keep_asv, "common_name_broad"]
       if (taxon_set_col %in% colnames(taxtab))
         taxtab[to_rename, taxon_set_col] <- taxtab[keep_asv, taxon_set_col]
       n_corrected <- n_corrected + 1L
@@ -690,6 +692,7 @@ apply_harmonization <- function(ps, decisions, tax_rank_cols = NULL,
   out_dtype         <- character(n_out)
   out_scenario      <- rep(NA_character_, n_out)
   out_common_name   <- rep(NA_character_, n_out)
+  out_common_broad  <- rep(NA_character_, n_out)
   out_taxa          <- rep(NA_character_, n_out)
   out_lowest_rank   <- rep(NA_character_, n_out)
   out_lowest_val    <- rep(NA_character_, n_out)
@@ -787,6 +790,10 @@ apply_harmonization <- function(ps, decisions, tax_rank_cols = NULL,
         v <- tab[[common_name_col]][[which(rownames(tab) == asv_seq)[[1]]]]
         if (!is.na(v) && nzchar(v)) out_common_name[idx] <- as.character(v)
       }
+      if ("common_name_broad" %in% colnames(tab)) {
+        v <- tab[["common_name_broad"]][[which(rownames(tab) == asv_seq)[[1]]]]
+        if (!is.na(v) && nzchar(v)) out_common_broad[idx] <- as.character(v)
+      }
       if (taxon_set_col %in% colnames(tab)) {
         v <- tab[[taxon_set_col]][[which(rownames(tab) == asv_seq)[[1]]]]
         if (!is.na(v) && nzchar(v)) out_taxa[idx] <- as.character(v)
@@ -824,6 +831,8 @@ apply_harmonization <- function(ps, decisions, tax_rank_cols = NULL,
     rationale         = out_rationale,
     stringsAsFactors  = FALSE
   )
+  # only for objects named from a file with broad names, so other ledgers are unchanged
+  if ("common_name_broad" %in% all_tax_cols) asv_outcomes$common_name_broad <- out_common_broad
   asv_outcomes <- cbind(asv_outcomes, as.data.frame(out_taxonomy, stringsAsFactors = FALSE))
 
   # -- Fold in prior_outcomes, making the ledger cumulative across rounds --
