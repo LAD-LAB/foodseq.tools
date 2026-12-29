@@ -1,7 +1,7 @@
 Package: foodseq.tools
 Type: Package
 Title: Tools for FoodSeq Metabarcoding Workflows
-Version: 0.1.1
+Version: 0.1.2
 Authors@R: c(
     person(
       "Ashish", "Subramanian",
