@@ -540,7 +540,7 @@ assign_common_names <- function(physeq, common_names_csv,
           all_taxa = paste(
             common_names$taxon[matched_indices], collapse = " || "
           ),
-          enera = paste(extract_genera(query_taxa[i]), collapse = ", "),
+          genera = paste(extract_genera(query_taxa[i]), collapse = ", "),
           stringsAsFactors = FALSE
         )
       }
